@@ -45,8 +45,8 @@ using MainBoard = ST_LIB::Board<ST_LIB::DefaultFaultPolicy, soc_protection, eth,
 using MainBoard = ST_LIB::Board<ST_LIB::DefaultFaultPolicy, soc_protection, led>;
 #endif
 
-bool should_send_fault = true;
-bool should_check_protections = true;
+bool should_send_fault = false;
+bool should_check_protections = false;
 void send_messages(void)
 {
     INFO("Mensaje info");
