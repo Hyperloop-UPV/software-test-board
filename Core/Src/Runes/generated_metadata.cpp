@@ -5,11 +5,11 @@
 extern "C"{
     const char DESCRIPTION[255]  __attribute__((section(".metadata_pool")))=
         "****************"  // placeholder for beggining
-        "20260707T170557"   // DateTime using ISO-8601 format
+        "20260707T182428"   // DateTime using ISO-8601 format
         " "                 // alignment
         "621214e5"          // STLIB commit
         "--------"          // ADJ commit
-        "8375e29e"          // Board commit
+        "3b22ca09"          // Board commit
         // the '=' is used for unparsing
         ;
 }

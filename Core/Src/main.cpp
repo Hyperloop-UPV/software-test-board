@@ -128,6 +128,10 @@ int main(void) {
             state = DataPackets::state::connecting;
         }
 
+        if(FaultController::is_faulted()) {
+            state = DataPackets::state::fault;
+        }
+
         if(OrderPackets::toggle_fault_msg_flag) {
             should_send_fault = !should_send_fault;
             OrderPackets::toggle_fault_msg_flag = false;
