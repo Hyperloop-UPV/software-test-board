@@ -87,7 +87,7 @@ int main(void) {
     auto eth_instance = &MainBoard::instance_of<eth>();
 
     double period = 1.0;
-    double period_values = 1.0 / 1000.0;
+    double period_values = 1.0 / 100.0;
     DataPackets::state state;
 
     DataPackets::packet_udp_init(period, period_values, state);
@@ -147,7 +147,7 @@ int main(void) {
         }
 
         if(OrderPackets::set_period_values_flag) {
-            Scheduler::unregister_task(id);
+            Scheduler::unregister_task(id_values);
             uint32_t period_us = (uint32_t)(period_values * 1'000'000.0);
             id_values = Scheduler::register_task(period_us, send_udp_packets);
 
