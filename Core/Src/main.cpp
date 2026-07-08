@@ -70,6 +70,7 @@ void send_udp_packets(void)
     value_float += 1;
     value_enum = (DataPackets::value_enum)(((int)value_enum + 1) % (int)DataPackets::value_enum::I);
 
+    DataPackets::control_station_udp->send_packet(*DataPackets::packet_udp_packet);
     DataPackets::control_station_udp->send_packet(*DataPackets::packet_udp_int_packet);
     DataPackets::control_station_udp->send_packet(*DataPackets::packet_udp_uint_packet);
     DataPackets::control_station_udp->send_packet(*DataPackets::packet_udp_bool_packet);
