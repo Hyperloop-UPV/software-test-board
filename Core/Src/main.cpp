@@ -2,18 +2,12 @@
 
 #include "ST-LIB.hpp"
 #include "ErrorHandler/ErrorHandler.hpp"
-#include "Communications/Packets/DataPackets.hpp"
-#include "Communications/Packets/OrderPackets.hpp"
+#include "DataPackets.hpp"
+#include "OrderPackets.hpp"
 
 using namespace ST_LIB;
 
 constexpr auto led = ST_LIB::DigitalOutputDomain::DigitalOutput(ST_LIB::PB0);
-
-float protection_value = 10.0f;
-inline constexpr auto soc_protection =
-  Protections::protection<"Value", protection_value>(
-    Protections::Rules::range(20.0f, 80.0f, 25.0f, 75.0f)
-  );
 
 #ifdef STLIB_ETH
 #if defined(USE_PHY_LAN8742)
@@ -40,9 +34,9 @@ constexpr auto eth = EthernetDomain::Ethernet(
 #else
 #error "No PHY selected for Ethernet pinset selection"
 #endif
-using MainBoard = ST_LIB::Board<ST_LIB::DefaultFaultPolicy, soc_protection, eth, led>;
+using MainBoard = ST_LIB::Board<ST_LIB::DefaultFaultPolicy, eth, led>;
 #else
-using MainBoard = ST_LIB::Board<ST_LIB::DefaultFaultPolicy, soc_protection, led>;
+using MainBoard = ST_LIB::Board<ST_LIB::DefaultFaultPolicy, led>;
 #endif
 
 bool should_send_fault = false;
@@ -60,7 +54,7 @@ int32_t value_int;
 uint32_t value_uint;
 bool value_bool;
 float value_float;
-DataPackets::value_enum value_enum;
+DataPackets::Value_Enum value_enum;
 
 void send_udp_packets(void)
 {
@@ -68,47 +62,54 @@ void send_udp_packets(void)
     value_uint += 1;
     value_bool = (value_bool + 1) % 2;
     value_float += 1;
-    value_enum = (DataPackets::value_enum)(((int)value_enum + 1) % (int)DataPackets::value_enum::I);
+    value_enum = (DataPackets::Value_Enum)(((int)value_enum + 1) % (int)DataPackets::Value_Enum::I);
 
-    DataPackets::control_station_udp->send_packet(*DataPackets::packet_udp_packet);
+    //DataPackets::control_station_udp->send_packet(*DataPackets::packet_udp_packet);
+
     DataPackets::control_station_udp->send_packet(*DataPackets::packet_udp_int_packet);
     DataPackets::control_station_udp->send_packet(*DataPackets::packet_udp_uint_packet);
-    DataPackets::control_station_udp->send_packet(*DataPackets::packet_udp_bool_packet);
+
+    //DataPackets::control_station_udp->send_packet(*DataPackets::packet_udp_bool_packet);
+
     DataPackets::control_station_udp->send_packet(*DataPackets::packet_udp_float_packet);
-    DataPackets::control_station_udp->send_packet(*DataPackets::packet_udp_enum_packet);
+
+    //DataPackets::control_station_udp->send_packet(*DataPackets::packet_udp_enum_packet);
 }
 
 ST_LIB::DigitalOutputDomain::Instance *led_instance;
 
-#ifndef EXAMPLE_SELECTED
-int main(void) {
+void TestMessages(void) {
     MainBoard::init();
 
     led_instance = &MainBoard::instance_of<led>();
     auto eth_instance = &MainBoard::instance_of<eth>();
 
-    double period = 1.0;
-    double period_values = 1.0 / 100.0;
-    DataPackets::state state;
+    DataPackets::Packet_UDP_Data udp_data;
+    udp_data.period_udp = 1.0;
+    udp_data.period_values = 1.0 / 100.0;
 
-    DataPackets::packet_udp_init(period, period_values, state);
-    DataPackets::packet_udp_int_init(value_int);
-    DataPackets::packet_udp_uint_init(value_uint);
-    DataPackets::packet_udp_bool_init(value_bool);
-    DataPackets::packet_udp_float_init(value_float);
-    DataPackets::packet_udp_enum_init(value_enum);
+    DataPackets::packet_udp_init(&udp_data);
+    DataPackets::packet_udp_int_init(&value_int);
+    DataPackets::packet_udp_uint_init(&value_uint);
+    DataPackets::packet_udp_bool_init(&value_bool);
+    DataPackets::packet_udp_float_init(&value_float);
+    DataPackets::packet_udp_enum_init(&value_enum);
     DataPackets::start();
 
-    OrderPackets::set_period_init(period);
-    OrderPackets::set_period_values_init(period_values);
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Waddress-of-packed-member"
+    OrderPackets::set_period_init(&udp_data.period_udp);
+    OrderPackets::set_period_values_init(&udp_data.period_values);
+#pragma GCC diagnostic pop
+
     OrderPackets::toggle_fault_msg_init();
     OrderPackets::toggle_protection_fault_msg_init();
     OrderPackets::toggle_all_messages_init();
     OrderPackets::toggle_sample_packets_init();
     OrderPackets::start();
 
-    uint16_t id = Scheduler::register_task((uint32_t)(period * 1'000'000.0), send_messages);
-    uint16_t id_values = Scheduler::register_task((uint32_t)(period_values * 1'000'000.0), send_udp_packets);
+    uint16_t id = Scheduler::register_task((uint32_t)(udp_data.period_udp * 1'000'000.0), send_messages);
+    uint16_t id_values = Scheduler::register_task((uint32_t)(udp_data.period_values * 1'000'000.0), send_udp_packets);
 
     Scheduler::register_task(200'000, []{ led_instance->toggle(); });
     Scheduler::register_task(30'000'000, []{
@@ -124,13 +125,13 @@ int main(void) {
         Diagnostics::Hub::flush();
 
         if(OrderPackets::control_station_tcp->is_connected()) {
-            state = DataPackets::state::connected;
+            udp_data.state = DataPackets::State::connected;
         } else {
-            state = DataPackets::state::connecting;
+            udp_data.state = DataPackets::State::connecting;
         }
 
         if(FaultController::is_faulted()) {
-            state = DataPackets::state::fault;
+            udp_data.state = DataPackets::State::fault;
         }
 
         if(OrderPackets::toggle_fault_msg_flag) {
@@ -145,7 +146,7 @@ int main(void) {
 
         if(OrderPackets::set_period_flag) {
             Scheduler::unregister_task(id);
-            uint32_t period_us = (uint32_t)(period * 1'000'000.0);
+            uint32_t period_us = (uint32_t)(udp_data.period_udp * 1'000'000.0);
             id = Scheduler::register_task(period_us, send_messages);
 
             OrderPackets::set_period_flag = false;
@@ -153,7 +154,7 @@ int main(void) {
 
         if(OrderPackets::set_period_values_flag) {
             Scheduler::unregister_task(id_values);
-            uint32_t period_us = (uint32_t)(period_values * 1'000'000.0);
+            uint32_t period_us = (uint32_t)(udp_data.period_values * 1'000'000.0);
             id_values = Scheduler::register_task(period_us, send_udp_packets);
 
             OrderPackets::set_period_values_flag = false;
@@ -161,7 +162,7 @@ int main(void) {
 
         if(OrderPackets::toggle_all_messages_flag) {
             if(!Scheduler::unregister_task(id)) {
-                uint32_t period_us = (uint32_t)(period * 1'000'000.0);
+                uint32_t period_us = (uint32_t)(udp_data.period_udp * 1'000'000.0);
                 id = Scheduler::register_task(period_us, send_messages);
             }
 
@@ -170,7 +171,7 @@ int main(void) {
 
         if(OrderPackets::toggle_sample_packets_flag) {
             if(!Scheduler::unregister_task(id_values)) {
-                uint32_t period_us = (uint32_t)(period_values * 1'000'000.0);
+                uint32_t period_us = (uint32_t)(udp_data.period_values * 1'000'000.0);
                 id_values = Scheduler::register_task(period_us, send_udp_packets);
             }
 
@@ -178,7 +179,48 @@ int main(void) {
         }
     }
 }
+
+#ifndef EXAMPLE_SELECTED
+void Test_SNTP(void) {
+    MainBoard::init();
+
+    led_instance = &MainBoard::instance_of<led>();
+    auto eth_instance = &MainBoard::instance_of<eth>();
+
+    Scheduler::register_task(200'000, []{ led_instance->toggle(); });
+
+    ST_LIB::SNTP::start("192.168.0.9");
+
+    Scheduler::register_task(1'000'000, []{
+        RTCData data = Global_RTC::get_rtc_timestamp();
+
+#if 0
+        char sendbuf[1024];
+        struct pbuf* p;
+        p = pbuf_alloc(PBUF_TRANSPORT, 1024, PBUF_RAM);
+        snprintf(sendbuf, sizeof(sendbuf), 
+            "RTC: %u; %uyr %umon %uday %uh %umin %us",
+            data.counter, data.year, data.month, data.day,
+            data.hour, data.minute, data.second);
+#else
+        INFO("RTC: %u; %uyr %umon %uday %uh %umin %us",
+            data.counter, data.year, data.month, data.day,
+            data.hour, data.minute, data.second);
 #endif
+    });
+
+    while (1) {
+        eth_instance->update();
+        Scheduler::update();
+        Diagnostics::Hub::flush();
+    }
+}
+#endif
+
+int main()
+{
+    TestMessages();
+}
 
 extern "C" void Error_Handler(void) {
     PANIC("HAL error handler triggered");
